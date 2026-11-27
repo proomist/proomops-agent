@@ -97,7 +97,18 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 			_, _ = fmt.Fprintf(stderr, "actions.yaml okunamadı: %v\n", err)
 			return 1
 		}
-		_, _ = fmt.Fprint(stdout, sudoers.Generate("proomops-agent", actions))
+		out, err := sudoers.Generate("proomops-agent", actions)
+		if err != nil {
+			_, _ = fmt.Fprintf(stderr, "sudoers üretilemedi: %v\n", err)
+			return 1
+		}
+		if len(args) >= 2 && args[1] == "--verify" {
+			if err := sudoers.ValidateWithVisudo(ctx, out); err != nil {
+				_, _ = fmt.Fprintf(stderr, "%v\n", err)
+				return 1
+			}
+		}
+		_, _ = fmt.Fprint(stdout, out)
 		return 0
 
 	case "uninstall":

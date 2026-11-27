@@ -15,6 +15,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/coder/websocket"
@@ -27,9 +28,10 @@ import (
 )
 
 const (
-	initialBackoff = 1 * time.Second
-	maxBackoff     = 60 * time.Second
-	maxFrameBytes  = 2 << 20 // 2 MiB
+	initialBackoff        = 1 * time.Second
+	maxBackoff            = 60 * time.Second
+	maxFrameBytes         = 2 << 20 // 2 MiB
+	maxConcurrentCommands = 4
 )
 
 // Client, mTLS WebSocket akış istemcisidir.
@@ -113,9 +115,12 @@ func (c *Client) Run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		err := c.connectAndServe(ctx, wsURL)
+		established, err := c.connectAndServe(ctx, wsURL)
 		if ctx.Err() != nil {
 			return nil
+		}
+		if established {
+			backoff = initialBackoff
 		}
 		c.log.Warn("Cloud bağlantısı kesildi, yeniden bağlanılacak", "backoff_s", backoff.Seconds(), "err", err)
 
@@ -133,7 +138,7 @@ func (c *Client) Run(ctx context.Context) error {
 	}
 }
 
-func (c *Client) connectAndServe(ctx context.Context, wsURL string) error {
+func (c *Client) connectAndServe(ctx context.Context, wsURL string) (bool, error) {
 	httpClient := &http.Client{
 		Transport: &http.Transport{
 			TLSClientConfig: c.tlsCfg,
@@ -148,7 +153,7 @@ func (c *Client) connectAndServe(ctx context.Context, wsURL string) error {
 		_ = resp.Body.Close()
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer func() { _ = conn.CloseNow() }()
 	conn.SetReadLimit(maxFrameBytes)
@@ -162,14 +167,15 @@ func (c *Client) connectAndServe(ctx context.Context, wsURL string) error {
 		OS:           runtime.GOOS,
 		Arch:         runtime.GOARCH,
 	}); err != nil {
-		return err
+		return false, err
 	}
 
 	// 2. İmzalı yerel aksiyon izin listesi
 	if err := c.sendSignedActions(ctx, conn); err != nil {
-		return err
+		return false, err
 	}
 
+	// El sıkışma ve ilk kayıt çerçeveleri başarılı: oturum kuruldu.
 	// 3. Periyodik heartbeat ve metrik göndericisi
 	errCh := make(chan error, 2)
 	loopCtx, stopLoops := context.WithCancel(ctx)
@@ -185,7 +191,7 @@ func (c *Client) connectAndServe(ctx context.Context, wsURL string) error {
 	err = <-errCh
 	stopLoops()
 	_ = conn.Close(websocket.StatusNormalClosure, "kapanıyor")
-	return err
+	return true, err
 }
 
 func (c *Client) sendSignedActions(ctx context.Context, conn *websocket.Conn) error {
@@ -213,6 +219,10 @@ func (c *Client) sendSignedActions(ctx context.Context, conn *websocket.Conn) er
 }
 
 func (c *Client) readLoop(ctx context.Context, conn *websocket.Conn) error {
+	sem := make(chan struct{}, maxConcurrentCommands)
+	var wg sync.WaitGroup
+	defer wg.Wait()
+
 	for {
 		_, data, err := conn.Read(ctx)
 		if err != nil {
@@ -234,7 +244,19 @@ func (c *Client) readLoop(ctx context.Context, conn *websocket.Conn) error {
 				c.log.Warn("komut zarfı çözülemedi", "err", err)
 				continue
 			}
-			c.handleCommand(ctx, conn, f.ID, sc)
+			select {
+			case sem <- struct{}{}:
+				wg.Add(1)
+				go func(frameID string, cmd protocol.SignedCommand) {
+					defer func() {
+						<-sem
+						wg.Done()
+					}()
+					c.handleCommand(ctx, conn, frameID, cmd)
+				}(f.ID, sc)
+			case <-ctx.Done():
+				return ctx.Err()
+			}
 		case protocol.TypeDeviceRevoke:
 			var sdr protocol.SignedDeviceRevocation
 			if err := f.Decode(&sdr); err != nil {

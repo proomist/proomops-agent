@@ -126,8 +126,8 @@ func RenderArgv(spec config.ActionSpec, params map[string]string) ([]string, err
 	out := make([]string, 0, len(spec.Argv)+6)
 	if spec.RequiresSudo {
 		// sudo altındaki root yetkili alt sürecin de zaman aşımında kesin ölmesi için
-		// /usr/bin/timeout ile sarmalanır.
-		out = append(out, "sudo", "-n", "--", "/usr/bin/timeout", "-k", "5", strconv.Itoa(spec.TimeoutSeconds))
+		// mutlak yolla /usr/bin/sudo ve /usr/bin/timeout ile sarmalanır.
+		out = append(out, "/usr/bin/sudo", "-n", "--", "/usr/bin/timeout", "-k", "5", strconv.Itoa(spec.TimeoutSeconds))
 	}
 	for _, arg := range spec.Argv {
 		rendered := rePlaceholder.ReplaceAllStringFunc(arg, func(match string) string {

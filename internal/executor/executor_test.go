@@ -143,7 +143,7 @@ func TestP15ValidExecutionAndP23Decryption(t *testing.T) {
 	if res.Status != protocol.StatusSucceeded || res.ExitCode != 0 {
 		t.Fatalf("beklenmedik durum: %+v", res)
 	}
-	if len(h.lastArgv) != 10 || h.lastArgv[0] != "sudo" || h.lastArgv[3] != "/usr/bin/timeout" || h.lastArgv[7] != "/usr/bin/systemctl" || h.lastArgv[9] != "nginx" {
+	if len(h.lastArgv) != 10 || h.lastArgv[0] != "/usr/bin/sudo" || h.lastArgv[3] != "/usr/bin/timeout" || h.lastArgv[7] != "/usr/bin/systemctl" || h.lastArgv[9] != "nginx" {
 		t.Fatalf("beklenmedik argv: %v", h.lastArgv)
 	}
 	if res.DeviceKeyID != h.deviceKeyID {
@@ -368,5 +368,20 @@ func TestRevokeDeviceAndOriginBinding(t *testing.T) {
 	_, res2, _ := h.exec.Execute(context.Background(), sc2)
 	if res2.Status != protocol.StatusRejected || res2.RejectReason != RejectRevokedDevice {
 		t.Fatalf("iptal edilen cihaz kabul edildi: %+v", res2)
+	}
+}
+
+func TestSharedOutputBudget(t *testing.T) {
+	b := &outputBudget{remaining: 10}
+	out := &limitedBuffer{budget: b}
+	errBuf := &limitedBuffer{budget: b}
+
+	_, _ = out.Write([]byte("123456"))
+	_, _ = errBuf.Write([]byte("abcdef"))
+	if out.buf.Len()+errBuf.buf.Len() != 10 {
+		t.Fatalf("toplam çıktı %d, beklenen 10", out.buf.Len()+errBuf.buf.Len())
+	}
+	if out.truncated || !errBuf.truncated {
+		t.Fatalf("kesilme bayrakları hatalı: out=%v err=%v", out.truncated, errBuf.truncated)
 	}
 }

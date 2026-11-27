@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -270,24 +271,33 @@ func (e *Executor) signResult(res protocol.CommandResult) (protocol.SignedResult
 	return protocol.SignedResult{Result: raw, Signature: sig}, nil
 }
 
+type outputBudget struct {
+	mu        sync.Mutex
+	remaining int
+}
+
 type limitedBuffer struct {
+	budget    *outputBudget
 	buf       bytes.Buffer
-	limit     int
 	truncated bool
 }
 
 func (l *limitedBuffer) Write(p []byte) (int, error) {
-	rem := l.limit - l.buf.Len()
-	if rem <= 0 {
+	l.budget.mu.Lock()
+	defer l.budget.mu.Unlock()
+
+	if l.budget.remaining <= 0 {
 		l.truncated = true
 		return len(p), nil
 	}
-	if len(p) > rem {
-		l.buf.Write(p[:rem])
+	if len(p) > l.budget.remaining {
+		l.buf.Write(p[:l.budget.remaining])
+		l.budget.remaining = 0
 		l.truncated = true
 		return len(p), nil
 	}
 	l.buf.Write(p)
+	l.budget.remaining -= len(p)
 	return len(p), nil
 }
 
@@ -303,8 +313,9 @@ func runOSCommand(ctx context.Context, argv []string, maxOutputBytes int) (ExecO
 		// Tüm süreç grubunu sonlandır; sudo altındaki süreçler ayrıca /usr/bin/timeout ile sarılıdır.
 		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	}
-	stdout := &limitedBuffer{limit: maxOutputBytes}
-	stderr := &limitedBuffer{limit: maxOutputBytes}
+	budget := &outputBudget{remaining: maxOutputBytes}
+	stdout := &limitedBuffer{budget: budget}
+	stderr := &limitedBuffer{budget: budget}
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 
