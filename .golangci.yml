@@ -1,0 +1,27 @@
+version: "2"
+
+# misspell kullanılmaz: yorumlar ve belgeler Türkçe, yanlış pozitif üretir.
+linters:
+  default: standard # errcheck, govet, ineffassign, staticcheck, unused
+  enable:
+    - bodyclose
+    - errorlint
+    - gosec
+    - noctx
+    - sloglint
+    - unconvert
+  settings:
+    sloglint:
+      # 11 §8: sır taşıyabilecek adlarla günlük alanı yazılmaz.
+      forbidden-keys: [password, token, secret, dsn, key]
+  exclusions:
+    rules:
+      # Testlerde gizli değer sızıntısını sınamak için sahte token'lar kullanılır.
+      - path: _test\.go
+        linters: [gosec]
+        text: G101
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

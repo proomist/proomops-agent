@@ -1,0 +1,22 @@
+# macOS
+.DS_Store
+
+# Derleme çıktıları
+/proomops-agent
+/bin/
+/dist/
+
+# Test ve kapsam
+*.test
+*.out
+coverage.*
+
+# Yerel ortam ve sırlar (asla depoya girmez)
+.env
+.env.*
+*.key
+*.p8
+
+# Düzenleyiciler
+.idea/
+.vscode/

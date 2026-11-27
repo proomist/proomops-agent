@@ -1,0 +1,11 @@
+{
+  "comment": "P-23 HPKE çıktı vektörü; proomops-agent internal/crypto TestP23HPKEVector ile üretildi. Özel anahtar yalnızca test içindir.",
+  "ciphersuite": "DHKEM(P-256, HKDF-SHA256), HKDF-SHA256, AES-256-GCM, base mode",
+  "info": "proomops/v1/command-output",
+  "command_id": "3f2a7c1e-8b4d-4e9a-9c61-2d5f0b7e8a13",
+  "agent_id": "b6d0e4a2-1c3f-4a5b-8e7d-9f0a1b2c3d4e",
+  "recipient_private_key": "aNNUT9z8Yas7bwIfRMvpGo/4UKnw4vAgg75tDwSSq4Y=",
+  "recipient_public_key_x963": "BD8BzWpUZbH48JSRzuv9WfjI5jnlS8+UMdgwUfkZWGg4oHwIHtcvgoi6hzuEu2OZaFzukJ7+s8eaSi1s6pgDweY=",
+  "plaintext": "eyJ2IjoxLCJzdGRvdXQiOiLil48gbmdpbnguc2VydmljZSAtIEEgaGlnaCBwZXJmb3JtYW5jZSB3ZWIgc2VydmVyXG4gICBBY3RpdmU6IGFjdGl2ZSAocnVubmluZylcbiIsInN0ZGVyciI6InV5YXLEsTogw7ZybmVrIHN0ZGVyciBzYXTEsXLEsVxuIiwic3Rkb3V0X3RydW5jYXRlZCI6ZmFsc2UsInN0ZGVycl90cnVuY2F0ZWQiOnRydWUsImR1cmF0aW9uX21zIjo0Mn0=",
+  "encrypted_output": "BJMjX7qSEVJxHKpt+bxwexjmU8feBTV9ZdrdMt3NJlLUaKxX6m4aDq49rikvMJR9jT7+ZNqxaFggJjOz9isQSfyoR40V/k9vlDBYz26JZ6UT6YblQExsb9ITMIOeCZ2to3/v22nssvGt7JMqXBNN1EP97U42JkFTsbW2dUijIDjrr4ViSZB/9MdkDgaYWdYj0zJwvs4Rtb/lRWkowmGe7dlHQZtHcYyT6NxjNlAJ7cHwN3EF6WTMdvH2s9rLKAiWYVabDh2IKx+CiWQXFYJ7V74p61G367BHhXgwIXnWX7Uy0v37ZrAxY68mtAMYMYVnDCzwqrVt+Va64W0t1mluqGQVtMDiCAznErhY6Z1osYTku4d+EGK8CaYvriXzQkP5/AY="
+}
