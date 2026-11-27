@@ -244,6 +244,38 @@ func (e *Executor) RevokeDevice(sdr protocol.SignedDeviceRevocation) (string, er
 	return rev.TargetKeyID, nil
 }
 
+// AuthorizeDevice, zaten yetkili bir cihazın K-YETKİ imzasıyla yeni bir cihazı
+// yerel DeviceStore'a ekler (M4-AJN-08). Cloud tek başına cihaz ekleyemez.
+func (e *Executor) AuthorizeDevice(sda protocol.SignedDeviceAuthorization) (string, error) {
+	var auth protocol.DeviceAuthorization
+	dec := json.NewDecoder(bytes.NewReader(sda.Authorization))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&auth); err != nil {
+		return "", fmt.Errorf("executor: yetkilendirme yükü çözülemedi: %w", err)
+	}
+	if err := protocol.CheckVersion(auth.V); err != nil {
+		return "", err
+	}
+	if auth.AgentID != e.agentID || len(auth.NewKeyX963) != protocol.HPKEPublicKeySize || auth.IssuerKeyID == "" {
+		return "", errors.New("executor: eksik veya uyumsuz yetkilendirme alanları")
+	}
+	_, issuerPub, err := e.devices.LookupDevice(auth.IssuerKeyID)
+	if err != nil {
+		return "", fmt.Errorf("executor: yetkilendiren cihaz geçersiz: %w", err)
+	}
+	if !crypto.VerifyASN1(issuerPub, sda.Authorization, sda.Signature) {
+		return "", errors.New("executor: yetkilendirme imzası geçersiz")
+	}
+	now := e.now()
+	if auth.IssuedAt > now+MaxClockSkewSeconds || now-auth.IssuedAt > MaxEnvelopeLifetimeSeconds {
+		return "", errors.New("executor: yetkilendirme zaman damgası geçersiz")
+	}
+	if err := e.nonces.CheckAndRecord(auth.Nonce, auth.IssuedAt+MaxEnvelopeLifetimeSeconds, now); err != nil {
+		return "", err
+	}
+	return e.devices.AddKeyWithOrigin(auth.NewKeyX963, auth.NewLabel, auth.AllowedOrigin)
+}
+
 func (e *Executor) signedReject(commandID, deviceKeyID, reason string, now int64) (protocol.SignedResult, protocol.CommandResult, error) {
 	res := protocol.CommandResult{
 		V:            protocol.Version,

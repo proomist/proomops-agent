@@ -345,6 +345,25 @@ type SignedDeviceRevocation struct {
 	Signature  []byte `json:"signature"`  // IssuerKeyID'nin ECDSA P-256 ASN.1 DER imzası
 }
 
+// DeviceAuthorization, yetkili bir cihazın K-YETKİ ile imzaladığı yeni cihaz
+// ekleme yüküdür (M4-AJN-08). Cloud tek başına cihaz ekleyemez.
+type DeviceAuthorization struct {
+	V             int    `json:"v"`
+	AgentID       string `json:"agent_id"`
+	NewKeyX963    []byte `json:"new_key_x963"` // 65 bayt x963 açık anahtar
+	NewLabel      string `json:"new_label,omitempty"`
+	AllowedOrigin Origin `json:"allowed_origin,omitempty"`
+	IssuerKeyID   string `json:"issuer_key_id"`
+	IssuedAt      int64  `json:"issued_at"`
+	Nonce         []byte `json:"nonce"`
+}
+
+// SignedDeviceAuthorization, TypeDeviceAuth çerçevesinin yüküdür.
+type SignedDeviceAuthorization struct {
+	Authorization []byte `json:"authorization"` // DeviceAuthorization JSON baytları
+	Signature     []byte `json:"signature"`     // IssuerKeyID'nin ECDSA P-256 ASN.1 DER imzası
+}
+
 // SignedResult, TypeCommandResult çerçevesinin yüküdür. Result, ajanın kendi
 // imza anahtarıyla imzaladığı CommandResult JSON baytlarıdır.
 type SignedResult struct {

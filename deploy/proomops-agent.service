@@ -1,0 +1,27 @@
+[Unit]
+Description=Proomops Agent (Sunucu Izleme ve Imzali Komut Ajani)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=proomops-agent
+Group=proomops-agent
+ExecStart=/usr/local/bin/proomops-agent run
+Restart=always
+RestartSec=5s
+
+# Guvenlik sertlestirmesi
+NoNewPrivileges=false
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/proomops-agent
+ReadOnlyPaths=/etc/proomops-agent
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_AUDIT_WRITE
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=true
+MemoryDenyWriteExecute=true
+
+[Install]
+WantedBy=multi-user.target

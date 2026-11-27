@@ -49,19 +49,20 @@ type MessageType string
 
 // Akış mesaj türleri. Yön, her sabitin yanında belirtilmiştir.
 const (
-	TypeHello         MessageType = "hello"          // ajan → Cloud, bağlantı açılınca ilk çerçeve
-	TypeHeartbeat     MessageType = "heartbeat"      // ajan → Cloud, canlılık sinyali
-	TypeMetrics       MessageType = "metrics"        // ajan → Cloud, metrik raporu
-	TypeActions       MessageType = "actions"        // ajan → Cloud, ajan imzalı yerel izin listesi
-	TypeCommand       MessageType = "command"        // Cloud → ajan, cihaz imzalı komut (değiştirilmeden aktarılır)
-	TypeCommandResult MessageType = "command_result" // ajan → Cloud, ajan imzalı komut sonucu
-	TypeDeviceRevoke  MessageType = "device_revoke"  // Cloud → ajan, yetkili cihaz imzalı cihaz iptali
+	TypeHello         MessageType = "hello"            // ajan → Cloud, bağlantı açılınca ilk çerçeve
+	TypeHeartbeat     MessageType = "heartbeat"        // ajan → Cloud, canlılık sinyali
+	TypeMetrics       MessageType = "metrics"          // ajan → Cloud, metrik raporu
+	TypeActions       MessageType = "actions"          // ajan → Cloud, ajan imzalı yerel izin listesi
+	TypeCommand       MessageType = "command"          // Cloud → ajan, cihaz imzalı komut (değiştirilmeden aktarılır)
+	TypeCommandResult MessageType = "command_result"   // ajan → Cloud, ajan imzalı komut sonucu
+	TypeDeviceAuth    MessageType = "device_authorize" // Cloud → ajan, yetkili cihaz imzalı yeni cihaz ekleme
+	TypeDeviceRevoke  MessageType = "device_revoke"    // Cloud → ajan, yetkili cihaz imzalı cihaz iptali
 )
 
 // Known, t bu sürümde tanımlı bir mesaj türüyse true döner.
 func (t MessageType) Known() bool {
 	switch t {
-	case TypeHello, TypeHeartbeat, TypeMetrics, TypeActions, TypeCommand, TypeCommandResult, TypeDeviceRevoke:
+	case TypeHello, TypeHeartbeat, TypeMetrics, TypeActions, TypeCommand, TypeCommandResult, TypeDeviceAuth, TypeDeviceRevoke:
 		return true
 	}
 	return false

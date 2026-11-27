@@ -6,6 +6,8 @@ import (
 	"crypto/ecdsa"
 	"crypto/rand"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/proomist/proomops-agent/internal/config"
@@ -383,5 +385,51 @@ func TestSharedOutputBudget(t *testing.T) {
 	}
 	if out.truncated || !errBuf.truncated {
 		t.Fatalf("kesilme bayrakları hatalı: out=%v err=%v", out.truncated, errBuf.truncated)
+	}
+}
+
+func TestAuthorizeDeviceAndWriteAllowedRootFile(t *testing.T) {
+	h := newTestHarness(t)
+
+	// Yetkili cihaz imzasıyla yeni cihaz ekleme (M4-AJN-08)
+	newPriv, _ := crypto.GenerateP256()
+	newX963, _ := crypto.PublicKeyX963(&newPriv.PublicKey)
+	authPayload := protocol.DeviceAuthorization{
+		V:             protocol.Version,
+		AgentID:       h.agentID,
+		NewKeyX963:    newX963,
+		NewLabel:      "Yeni iPad",
+		AllowedOrigin: protocol.OriginIPadOS,
+		IssuerKeyID:   h.deviceKeyID,
+		IssuedAt:      1794100010,
+		Nonce:         []byte("abcdef0123456789"),
+	}
+	rawAuth, _ := json.Marshal(authPayload)
+	sigAuth, _ := crypto.SignASN1(h.devicePriv, rawAuth)
+	newID, err := h.exec.AuthorizeDevice(protocol.SignedDeviceAuthorization{
+		Authorization: rawAuth,
+		Signature:     sigAuth,
+	})
+	if err != nil {
+		t.Fatalf("AuthorizeDevice başarısız: %v", err)
+	}
+	if _, err := h.devices.Lookup(newID); err != nil {
+		t.Fatalf("yeni cihaz bulunamadı: %v", err)
+	}
+
+	// İzinli root dosya yazma (M4-AJN-19)
+	dir := t.TempDir()
+	allowed := filepath.Join(dir, "nginx.conf")
+	forbidden := filepath.Join(dir, "shadow")
+	if err := WriteAllowedRootFile([]string{allowed}, allowed, []byte("server {}\n"), 0o644); err != nil {
+		t.Fatalf("izinli dosya yazılamadı: %v", err)
+	}
+	// #nosec G304 -- test içi geçici dosya yolu
+	got, err := os.ReadFile(allowed)
+	if err != nil || string(got) != "server {}\n" {
+		t.Fatalf("yazılan içerik uyuşmadı: %q %v", got, err)
+	}
+	if err := WriteAllowedRootFile([]string{allowed}, forbidden, []byte("x"), 0o600); err == nil {
+		t.Fatal("izinli listede olmayan dosyaya yazıldı")
 	}
 }

@@ -257,6 +257,17 @@ func (c *Client) readLoop(ctx context.Context, conn *websocket.Conn) error {
 			case <-ctx.Done():
 				return ctx.Err()
 			}
+		case protocol.TypeDeviceAuth:
+			var sda protocol.SignedDeviceAuthorization
+			if err := f.Decode(&sda); err != nil {
+				c.log.Warn("cihaz yetkilendirme yükü çözülemedi", "err", err)
+				continue
+			}
+			if newID, err := c.exec.AuthorizeDevice(sda); err != nil {
+				c.log.Warn("cihaz yetkilendirmesi reddedildi", "err", err)
+			} else {
+				c.log.Info("yeni cihaz yetkilendirildi", "device_key_id", newID)
+			}
 		case protocol.TypeDeviceRevoke:
 			var sdr protocol.SignedDeviceRevocation
 			if err := f.Decode(&sdr); err != nil {

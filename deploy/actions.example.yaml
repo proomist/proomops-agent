@@ -1,0 +1,61 @@
+version: 1
+actions:
+  - id: systemd.status
+    name: Servis Durumu
+    summary: Belirtilen systemd biriminin durumunu gösterir
+    command_template: "systemctl status {{service}}"
+    argv: ["/usr/bin/systemctl", "status", "--no-pager", "{{service}}"]
+    risk: R1
+    requires_sudo: false
+    allow_watch: true
+    timeout_seconds: 15
+    parameters:
+      - key: service
+        label: Servis
+        rule:
+          type: systemd_unit
+
+  - id: systemd.reload
+    name: Servisi Yeniden Yukle
+    summary: Yapilandirmayi kesintisiz yeniden yukler
+    command_template: "systemctl reload {{service}}"
+    argv: ["/usr/bin/systemctl", "reload", "{{service}}"]
+    risk: R2
+    requires_sudo: true
+    allow_watch: true
+    timeout_seconds: 30
+    parameters:
+      - key: service
+        label: Servis
+        rule:
+          type: systemd_unit
+
+  - id: systemd.restart
+    name: Servisi Yeniden Baslat
+    summary: Belirtilen systemd birimini yeniden baslatir
+    command_template: "systemctl restart {{service}}"
+    argv: ["/usr/bin/systemctl", "restart", "{{service}}"]
+    risk: R2
+    requires_sudo: true
+    allow_watch: false
+    timeout_seconds: 45
+    parameters:
+      - key: service
+        label: Servis
+        rule:
+          type: systemd_unit
+
+  - id: docker.restart
+    name: Docker Konteyneri Yeniden Baslat
+    summary: Belirtilen Docker konteynerini yeniden baslatir
+    command_template: "docker restart {{container}}"
+    argv: ["/usr/bin/docker", "restart", "{{container}}"]
+    risk: R2
+    requires_sudo: false
+    allow_watch: true
+    timeout_seconds: 60
+    parameters:
+      - key: container
+        label: Konteyner
+        rule:
+          type: container_name_or_id
