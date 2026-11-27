@@ -140,10 +140,13 @@ func (c *Client) connectAndServe(ctx context.Context, wsURL string) error {
 		},
 	}
 	dialCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
-	conn, _, err := websocket.Dial(dialCtx, wsURL, &websocket.DialOptions{
+	conn, resp, err := websocket.Dial(dialCtx, wsURL, &websocket.DialOptions{
 		HTTPClient: httpClient,
 	})
 	cancel()
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
 	if err != nil {
 		return err
 	}
@@ -224,13 +227,25 @@ func (c *Client) readLoop(ctx context.Context, conn *websocket.Conn) error {
 			c.log.Warn("çerçeve sürüm/tür hatası", "err", err)
 			continue
 		}
-		if f.Type == protocol.TypeCommand {
+		switch f.Type {
+		case protocol.TypeCommand:
 			var sc protocol.SignedCommand
 			if err := f.Decode(&sc); err != nil {
 				c.log.Warn("komut zarfı çözülemedi", "err", err)
 				continue
 			}
 			c.handleCommand(ctx, conn, f.ID, sc)
+		case protocol.TypeDeviceRevoke:
+			var sdr protocol.SignedDeviceRevocation
+			if err := f.Decode(&sdr); err != nil {
+				c.log.Warn("cihaz iptal yükü çözülemedi", "err", err)
+				continue
+			}
+			if targetID, err := c.exec.RevokeDevice(sdr); err != nil {
+				c.log.Warn("cihaz iptali reddedildi", "err", err)
+			} else {
+				c.log.Info("cihaz uzaktan iptal edildi", "device_key_id", targetID)
+			}
 		}
 	}
 }

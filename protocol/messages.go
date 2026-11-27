@@ -321,11 +321,28 @@ type CommandResult struct {
 	V               int           `json:"v"`
 	CommandID       string        `json:"command_id"`
 	AgentID         string        `json:"agent_id"`
+	DeviceKeyID     string        `json:"device_key_id,omitempty"`
 	Status          CommandStatus `json:"status"`
 	ExitCode        int           `json:"exit_code"`
 	RejectReason    string        `json:"reject_reason,omitempty"`
 	EncryptedOutput []byte        `json:"encrypted_output,omitempty"` // enc(65B) || ciphertext || tag(16B)
 	FinishedAt      int64         `json:"finished_at"`                // Unix zamanı (saniye)
+}
+
+// DeviceRevocation, yetkili bir cihazın K-YETKİ ile imzaladığı cihaz iptal yüküdür (M4-AJN-15).
+type DeviceRevocation struct {
+	V           int    `json:"v"`
+	AgentID     string `json:"agent_id"`
+	TargetKeyID string `json:"target_key_id"`
+	IssuerKeyID string `json:"issuer_key_id"`
+	IssuedAt    int64  `json:"issued_at"`
+	Nonce       []byte `json:"nonce"`
+}
+
+// SignedDeviceRevocation, TypeDeviceRevoke çerçevesinin yüküdür.
+type SignedDeviceRevocation struct {
+	Revocation []byte `json:"revocation"` // DeviceRevocation JSON baytları
+	Signature  []byte `json:"signature"`  // IssuerKeyID'nin ECDSA P-256 ASN.1 DER imzası
 }
 
 // SignedResult, TypeCommandResult çerçevesinin yüküdür. Result, ajanın kendi

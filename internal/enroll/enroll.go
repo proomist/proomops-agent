@@ -88,11 +88,16 @@ func Run(
 	}
 	req.Header.Set("Content-Type", "application/json")
 
+	tlsCfg := &tls.Config{MinVersion: tls.VersionTLS12}
+	if caPEM, err := os.ReadFile(cfg.CACertPath()); err == nil {
+		pool := x509.NewCertPool()
+		if pool.AppendCertsFromPEM(caPEM) {
+			tlsCfg.RootCAs = pool
+		}
+	}
 	httpClient := &http.Client{
-		Timeout: 30 * time.Second,
-		Transport: &http.Transport{
-			TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12},
-		},
+		Timeout:   30 * time.Second,
+		Transport: &http.Transport{TLSClientConfig: tlsCfg},
 	}
 
 	resp, err := httpClient.Do(req)

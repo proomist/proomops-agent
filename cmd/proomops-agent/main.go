@@ -237,7 +237,10 @@ func runAgent(ctx context.Context, cfg config.AgentConfig, log *slog.Logger) err
 	if err != nil {
 		return err
 	}
-	nonces := store.NewNonceStore(store.DefaultMaxNonces)
+	nonces, err := store.OpenNonceStore(cfg.NoncesPath(), store.DefaultMaxNonces)
+	if err != nil {
+		return err
+	}
 	exec := executor.New(agentID, signKey, devices, nonces, actions, cfg.MaxOutputBytes)
 	collector := metrics.NewCollector()
 

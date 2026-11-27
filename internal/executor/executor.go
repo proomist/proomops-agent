@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/proomist/proomops-agent/internal/config"
@@ -99,62 +100,67 @@ func (e *Executor) Execute(ctx context.Context, sc protocol.SignedCommand) (prot
 	// 1. Katı JSON zarf çözümleme
 	env, err := sc.DecodeEnvelope()
 	if err != nil {
-		return e.signedReject("", RejectBadEnvelope, now)
+		return e.signedReject("", "", RejectBadEnvelope, now)
 	}
 	if env.CommandID == "" || len(env.ReplyKey) != protocol.HPKEPublicKeySize {
-		return e.signedReject(env.CommandID, RejectBadEnvelope, now)
+		return e.signedReject(env.CommandID, env.DeviceKeyID, RejectBadEnvelope, now)
 	}
 	if env.AgentID != e.agentID {
-		return e.signedReject(env.CommandID, RejectWrongAgent, now)
+		return e.signedReject(env.CommandID, env.DeviceKeyID, RejectWrongAgent, now)
 	}
 
 	// 2. Yetkili cihaz listesinde mi?
-	pubKey, err := e.devices.Lookup(env.DeviceKeyID)
+	dev, pubKey, err := e.devices.LookupDevice(env.DeviceKeyID)
 	if err != nil {
 		if errors.Is(err, store.ErrDeviceRevoked) {
-			return e.signedReject(env.CommandID, RejectRevokedDevice, now)
+			return e.signedReject(env.CommandID, env.DeviceKeyID, RejectRevokedDevice, now)
 		}
-		return e.signedReject(env.CommandID, RejectUnknownDevice, now)
+		return e.signedReject(env.CommandID, env.DeviceKeyID, RejectUnknownDevice, now)
 	}
 
 	// 3. İmza geçerli mi? (Tam ham env baytları üzerinde)
 	if !crypto.VerifyASN1(pubKey, sc.Envelope, sc.Signature) {
-		return e.signedReject(env.CommandID, RejectBadSignature, now)
+		return e.signedReject(env.CommandID, env.DeviceKeyID, RejectBadSignature, now)
 	}
 
-	// 4. Süre dolmamış mı ve ömür en fazla 60 sn mi?
+	// 4. Kayıtlı cihazın köken kısıtına uyuyor mu?
+	if dev.AllowedOrigin != "" && env.Origin != dev.AllowedOrigin {
+		return e.signedReject(env.CommandID, env.DeviceKeyID, RejectOriginDenied, now)
+	}
+
+	// 5. Süre dolmamış mı ve ömür en fazla 60 sn mi?
 	if env.ExpiresAt < now {
-		return e.signedReject(env.CommandID, RejectExpired, now)
+		return e.signedReject(env.CommandID, env.DeviceKeyID, RejectExpired, now)
 	}
 	if env.ExpiresAt <= env.IssuedAt ||
 		env.ExpiresAt-env.IssuedAt > MaxEnvelopeLifetimeSeconds ||
 		env.IssuedAt > now+MaxClockSkewSeconds {
-		return e.signedReject(env.CommandID, RejectInvalidLifetime, now)
+		return e.signedReject(env.CommandID, env.DeviceKeyID, RejectInvalidLifetime, now)
 	}
 
-	// 5. Nonce daha önce görülmüş mü?
+	// 6. Nonce daha önce görülmüş mü?
 	if err := e.nonces.CheckAndRecord(env.Nonce, env.ExpiresAt, now); err != nil {
-		return e.signedReject(env.CommandID, RejectReplayNonce, now)
+		return e.signedReject(env.CommandID, env.DeviceKeyID, RejectReplayNonce, now)
 	}
 
-	// 6. action_id yerel izin listesinde mi?
+	// 7. action_id yerel izin listesinde mi?
 	spec, ok := e.actions.Lookup(env.ActionID)
 	if !ok {
-		return e.signedReject(env.CommandID, RejectUnknownAction, now)
+		return e.signedReject(env.CommandID, env.DeviceKeyID, RejectUnknownAction, now)
 	}
 
-	// 7. Risk düzeyi ve köken (ör. saat) bu aksiyon için izinli mi?
+	// 8. Risk düzeyi ve köken (ör. saat) bu aksiyon için izinli mi?
 	if env.Risk == protocol.RiskR0 || env.Risk != spec.Risk {
-		return e.signedReject(env.CommandID, RejectRiskMismatch, now)
+		return e.signedReject(env.CommandID, env.DeviceKeyID, RejectRiskMismatch, now)
 	}
 	if env.Origin == protocol.OriginWatchOS && !spec.AllowWatch {
-		return e.signedReject(env.CommandID, RejectOriginDenied, now)
+		return e.signedReject(env.CommandID, env.DeviceKeyID, RejectOriginDenied, now)
 	}
 
-	// 8. Parametreler kurallara uyuyor mu?
+	// 9. Parametreler kurallara uyuyor mu?
 	argv, err := RenderArgv(spec, env.Params)
 	if err != nil {
-		return e.signedReject(env.CommandID, RejectInvalidParams, now)
+		return e.signedReject(env.CommandID, env.DeviceKeyID, RejectInvalidParams, now)
 	}
 
 	// Tüm doğrulamalar geçti — komutu çalıştır.
@@ -192,6 +198,7 @@ func (e *Executor) Execute(ctx context.Context, sc protocol.SignedCommand) (prot
 		V:               protocol.Version,
 		CommandID:       env.CommandID,
 		AgentID:         e.agentID,
+		DeviceKeyID:     env.DeviceKeyID,
 		Status:          status,
 		ExitCode:        out.ExitCode,
 		EncryptedOutput: sealed,
@@ -201,11 +208,47 @@ func (e *Executor) Execute(ctx context.Context, sc protocol.SignedCommand) (prot
 	return signed, res, err
 }
 
-func (e *Executor) signedReject(commandID, reason string, now int64) (protocol.SignedResult, protocol.CommandResult, error) {
+// RevokeDevice, yetkili bir cihazın K-YETKİ imzasıyla gelen uzak cihaz iptalini
+// doğrular ve DeviceStore üzerinde anında uygular (M4-AJN-15).
+func (e *Executor) RevokeDevice(sdr protocol.SignedDeviceRevocation) (string, error) {
+	var rev protocol.DeviceRevocation
+	dec := json.NewDecoder(bytes.NewReader(sdr.Revocation))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&rev); err != nil {
+		return "", fmt.Errorf("executor: iptal yükü çözülemedi: %w", err)
+	}
+	if err := protocol.CheckVersion(rev.V); err != nil {
+		return "", err
+	}
+	if rev.AgentID != e.agentID || rev.TargetKeyID == "" || rev.IssuerKeyID == "" {
+		return "", errors.New("executor: eksik veya uyumsuz iptal alanları")
+	}
+	_, issuerPub, err := e.devices.LookupDevice(rev.IssuerKeyID)
+	if err != nil {
+		return "", fmt.Errorf("executor: iptal imzalayanı yetkisiz: %w", err)
+	}
+	if !crypto.VerifyASN1(issuerPub, sdr.Revocation, sdr.Signature) {
+		return "", errors.New("executor: iptal imzası geçersiz")
+	}
+	now := e.now()
+	if rev.IssuedAt > now+MaxClockSkewSeconds || now-rev.IssuedAt > MaxEnvelopeLifetimeSeconds {
+		return "", errors.New("executor: iptal zaman damgası geçersiz")
+	}
+	if err := e.nonces.CheckAndRecord(rev.Nonce, rev.IssuedAt+MaxEnvelopeLifetimeSeconds, now); err != nil {
+		return "", err
+	}
+	if err := e.devices.Revoke(rev.TargetKeyID); err != nil {
+		return "", err
+	}
+	return rev.TargetKeyID, nil
+}
+
+func (e *Executor) signedReject(commandID, deviceKeyID, reason string, now int64) (protocol.SignedResult, protocol.CommandResult, error) {
 	res := protocol.CommandResult{
 		V:            protocol.Version,
 		CommandID:    commandID,
 		AgentID:      e.agentID,
+		DeviceKeyID:  deviceKeyID,
 		Status:       protocol.StatusRejected,
 		ExitCode:     -1,
 		RejectReason: reason,
@@ -250,7 +293,16 @@ func (l *limitedBuffer) Write(p []byte) (int, error) {
 
 func runOSCommand(ctx context.Context, argv []string, maxOutputBytes int) (ExecOutput, error) {
 	start := time.Now()
+	// #nosec G204 -- argv yalnızca actions.yaml izin listesi ve doğrulanmış parametrelerden kabuksuz üretilir
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		if cmd.Process == nil {
+			return nil
+		}
+		// Tüm süreç grubunu sonlandır; sudo altındaki süreçler ayrıca /usr/bin/timeout ile sarılıdır.
+		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
 	stdout := &limitedBuffer{limit: maxOutputBytes}
 	stderr := &limitedBuffer{limit: maxOutputBytes}
 	cmd.Stdout = stdout

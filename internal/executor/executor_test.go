@@ -143,8 +143,11 @@ func TestP15ValidExecutionAndP23Decryption(t *testing.T) {
 	if res.Status != protocol.StatusSucceeded || res.ExitCode != 0 {
 		t.Fatalf("beklenmedik durum: %+v", res)
 	}
-	if len(h.lastArgv) != 6 || h.lastArgv[0] != "sudo" || h.lastArgv[3] != "/usr/bin/systemctl" || h.lastArgv[5] != "nginx" {
+	if len(h.lastArgv) != 10 || h.lastArgv[0] != "sudo" || h.lastArgv[3] != "/usr/bin/timeout" || h.lastArgv[7] != "/usr/bin/systemctl" || h.lastArgv[9] != "nginx" {
 		t.Fatalf("beklenmedik argv: %v", h.lastArgv)
+	}
+	if res.DeviceKeyID != h.deviceKeyID {
+		t.Fatalf("CommandResult.DeviceKeyID=%q, beklenen %q", res.DeviceKeyID, h.deviceKeyID)
 	}
 
 	// Ajan sonuç imzası doğrulama
@@ -295,5 +298,75 @@ func TestValidateParamRules(t *testing.T) {
 		if err := ValidateParam(tc.rule, tc.bad); err == nil {
 			t.Errorf("%s geçersiz değer %q kabul edildi", tc.rule.Type, tc.bad)
 		}
+	}
+}
+
+func TestRevokeDeviceAndOriginBinding(t *testing.T) {
+	h := newTestHarness(t)
+
+	// Köken kısıtlı cihaz ekle (yalnızca ios)
+	iosPriv, err := crypto.GenerateP256()
+	if err != nil {
+		t.Fatal(err)
+	}
+	iosX963, err := crypto.PublicKeyX963(&iosPriv.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iosID, err := h.devices.AddKeyWithOrigin(iosX963, "iPhone", protocol.OriginIOS)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// WatchOS kökeniyle gelirse reddedilmeli
+	h.devicePriv = iosPriv
+	h.deviceKeyID = iosID
+	sc, _ := h.makeSignedCommand(t, func(e *protocol.CommandEnvelope) {
+		e.Origin = protocol.OriginWatchOS
+	})
+	_, res, _ := h.exec.Execute(context.Background(), sc)
+	if res.Status != protocol.StatusRejected || res.RejectReason != RejectOriginDenied {
+		t.Fatalf("köken uyumsuzluğu reddedilmedi: %+v", res)
+	}
+
+	// Yetkili başka bir cihaz imzasıyla iosID'yi iptal et
+	adminPriv, err := crypto.GenerateP256()
+	if err != nil {
+		t.Fatal(err)
+	}
+	adminX963, err := crypto.PublicKeyX963(&adminPriv.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adminID, err := h.devices.AddKey(adminX963, "iPad")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	rev := protocol.DeviceRevocation{
+		V:           protocol.Version,
+		AgentID:     h.agentID,
+		TargetKeyID: iosID,
+		IssuerKeyID: adminID,
+		IssuedAt:    1794100010,
+		Nonce:       []byte("1234567890abcdef"),
+	}
+	revBytes, _ := json.Marshal(rev)
+	revSig, _ := crypto.SignASN1(adminPriv, revBytes)
+	target, err := h.exec.RevokeDevice(protocol.SignedDeviceRevocation{
+		Revocation: revBytes,
+		Signature:  revSig,
+	})
+	if err != nil || target != iosID {
+		t.Fatalf("cihaz iptali başarısız: %v", err)
+	}
+
+	// İptal edilen cihaz artık komut çalıştıramamalı
+	sc2, _ := h.makeSignedCommand(t, func(e *protocol.CommandEnvelope) {
+		e.Origin = protocol.OriginIOS
+	})
+	_, res2, _ := h.exec.Execute(context.Background(), sc2)
+	if res2.Status != protocol.StatusRejected || res2.RejectReason != RejectRevokedDevice {
+		t.Fatalf("iptal edilen cihaz kabul edildi: %+v", res2)
 	}
 }

@@ -23,16 +23,16 @@ type ActionsFile struct {
 
 // ActionSpec, yerel izin listesindeki tek bir aksiyon tanımıdır.
 type ActionSpec struct {
-	ID              string                   `yaml:"id"`
-	Name            string                   `yaml:"name"`
-	Summary         string                   `yaml:"summary"`
-	CommandTemplate string                   `yaml:"command_template"`
-	Argv            []string                 `yaml:"argv"`
-	Parameters      []ActionParamYAML        `yaml:"parameters"`
-	Risk            protocol.Risk            `yaml:"risk"`
-	RequiresSudo    bool                     `yaml:"requires_sudo"`
-	AllowWatch      bool                     `yaml:"allow_watch"`
-	TimeoutSeconds  int                      `yaml:"timeout_seconds"`
+	ID              string            `yaml:"id"`
+	Name            string            `yaml:"name"`
+	Summary         string            `yaml:"summary"`
+	CommandTemplate string            `yaml:"command_template"`
+	Argv            []string          `yaml:"argv"`
+	Parameters      []ActionParamYAML `yaml:"parameters"`
+	Risk            protocol.Risk     `yaml:"risk"`
+	RequiresSudo    bool              `yaml:"requires_sudo"`
+	AllowWatch      bool              `yaml:"allow_watch"`
+	TimeoutSeconds  int               `yaml:"timeout_seconds"`
 	paramIndex      map[string]ActionParamYAML
 }
 
@@ -53,7 +53,8 @@ type ActionSet struct {
 
 // LoadActions, verilen YAML dosyasını okuyup sıkı biçimde doğrular.
 func LoadActions(path string) (*ActionSet, error) {
-	data, err := os.ReadFile(path)
+	// #nosec G304 -- yol yapılandırmadaki ActionsFile'dan gelir
+	data, err := os.ReadFile(filepath.Clean(path))
 	if err != nil {
 		return nil, fmtErr("actions.yaml okunamadı", err)
 	}

@@ -37,7 +37,8 @@ func GenerateP256() (*ecdsa.PrivateKey, error) {
 // LoadOrCreateSigningKey, verilen yoldaki PKCS#8 PEM anahtarını yükler;
 // dosya yoksa yeni bir P-256 anahtarı üretip 0600 izinle yazar.
 func LoadOrCreateSigningKey(path string) (*ecdsa.PrivateKey, error) {
-	data, err := os.ReadFile(path)
+	// #nosec G304 -- yol yalnızca yapılandırmadaki StateDir altından gelir
+	data, err := os.ReadFile(filepath.Clean(path))
 	if err == nil {
 		block, _ := pem.Decode(data)
 		if block == nil {
@@ -91,7 +92,7 @@ func PublicKeyX963(pub *ecdsa.PublicKey) ([]byte, error) {
 	}
 	ecdhPub, err := pub.ECDH()
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrInvalidPublicKey, err)
+		return nil, fmt.Errorf("%w: %w", ErrInvalidPublicKey, err)
 	}
 	raw := ecdhPub.Bytes()
 	if len(raw) != protocol.HPKEPublicKeySize {
@@ -107,7 +108,7 @@ func ParseP256X963(x963 []byte) (*ecdsa.PublicKey, error) {
 	}
 	ecdhPub, err := ecdh.P256().NewPublicKey(x963)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrInvalidPublicKey, err)
+		return nil, fmt.Errorf("%w: %w", ErrInvalidPublicKey, err)
 	}
 	// ecdh.P256().NewPublicKey noktayı eğri üzerinde doğrular.
 	_ = ecdhPub

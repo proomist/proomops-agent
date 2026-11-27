@@ -103,6 +103,11 @@ func (c AgentConfig) DevicesPath() string {
 	return filepath.Join(c.StateDir, "authorized_devices.json")
 }
 
+// NoncesPath, yeniden başlatma sonrası replay koruması için kalıcı nonce dosyasıdır.
+func (c AgentConfig) NoncesPath() string {
+	return filepath.Join(c.StateDir, "nonces.json")
+}
+
 // CACertPath, isteğe bağlı özel Cloud CA sertifikası yoludur.
 func (c AgentConfig) CACertPath() string {
 	return filepath.Join(c.StateDir, "cloud_ca.pem")

@@ -41,15 +41,41 @@ func TestDeviceStoreLifecycle(t *testing.T) {
 		t.Fatalf("yeniden yüklenen cihaz bulunamadı: %v", err)
 	}
 
-	// İptal geri alınamaz olmalı
+	// İptal geri alınamaz olmalı ve açık diğer örnek (ds) yeniden başlatılmadan görmeli
 	if err := ds2.Revoke(keyID); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := ds.Lookup(keyID); !errors.Is(err, ErrDeviceRevoked) {
+		t.Fatalf("çalışan süreç diskteki iptali hemen görmedi: %v", err)
 	}
 	if _, err := ds2.Lookup(keyID); !errors.Is(err, ErrDeviceRevoked) {
 		t.Fatalf("iptal edilen cihaz kabul edildi: %v", err)
 	}
 	if _, err := ds2.AddKey(x963, "Tekrar"); !errors.Is(err, ErrDeviceRevoked) {
 		t.Fatalf("iptal edilen cihaz yeniden eklendi: %v", err)
+	}
+}
+
+func TestNonceStoreDiskPersistenceAcrossRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "nonces.json")
+	ns1, err := OpenNonceStore(path, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n1 := []byte("0123456789abcdef")
+	// Gelecekte sona erecek gerçek zamanlı expiresAt kullan
+	futureExp := int64(4102444800) // 2100-01-01
+	if err := ns1.CheckAndRecord(n1, futureExp, 1000); err != nil {
+		t.Fatal(err)
+	}
+
+	// Yeniden başlatma simülasyonu: diskten yeni NonceStore aç
+	ns2, err := OpenNonceStore(path, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ns2.CheckAndRecord(n1, futureExp, 1005); !errors.Is(err, ErrNonceReplayed) {
+		t.Fatalf("yeniden başlatma sonrası tekrarlanan nonce kabul edildi: %v", err)
 	}
 }
 

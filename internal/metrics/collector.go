@@ -113,6 +113,7 @@ func (c *Collector) Collect(ctx context.Context) protocol.Metrics {
 func runCmd(ctx context.Context, timeout time.Duration, name string, args ...string) (string, error) {
 	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	// #nosec G204 -- yalnızca sabit df, systemctl ve docker komutları çağrılır
 	out, err := exec.CommandContext(cctx, name, args...).Output()
 	return string(out), err
 }

@@ -55,12 +55,13 @@ const (
 	TypeActions       MessageType = "actions"        // ajan → Cloud, ajan imzalı yerel izin listesi
 	TypeCommand       MessageType = "command"        // Cloud → ajan, cihaz imzalı komut (değiştirilmeden aktarılır)
 	TypeCommandResult MessageType = "command_result" // ajan → Cloud, ajan imzalı komut sonucu
+	TypeDeviceRevoke  MessageType = "device_revoke"  // Cloud → ajan, yetkili cihaz imzalı cihaz iptali
 )
 
 // Known, t bu sürümde tanımlı bir mesaj türüyse true döner.
 func (t MessageType) Known() bool {
 	switch t {
-	case TypeHello, TypeHeartbeat, TypeMetrics, TypeActions, TypeCommand, TypeCommandResult:
+	case TypeHello, TypeHeartbeat, TypeMetrics, TypeActions, TypeCommand, TypeCommandResult, TypeDeviceRevoke:
 		return true
 	}
 	return false

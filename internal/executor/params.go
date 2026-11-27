@@ -123,9 +123,11 @@ func RenderArgv(spec config.ActionSpec, params map[string]string) ([]string, err
 		validated[p.Key] = val
 	}
 
-	out := make([]string, 0, len(spec.Argv)+3)
+	out := make([]string, 0, len(spec.Argv)+6)
 	if spec.RequiresSudo {
-		out = append(out, "sudo", "-n", "--")
+		// sudo altındaki root yetkili alt sürecin de zaman aşımında kesin ölmesi için
+		// /usr/bin/timeout ile sarmalanır.
+		out = append(out, "sudo", "-n", "--", "/usr/bin/timeout", "-k", "5", strconv.Itoa(spec.TimeoutSeconds))
 	}
 	for _, arg := range spec.Argv {
 		rendered := rePlaceholder.ReplaceAllStringFunc(arg, func(match string) string {

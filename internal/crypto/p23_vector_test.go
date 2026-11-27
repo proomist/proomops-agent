@@ -30,10 +30,10 @@ type p23Vector struct {
 	Info               string `json:"info"`
 	CommandID          string `json:"command_id"`
 	AgentID            string `json:"agent_id"`
-	RecipientPrivate   []byte `json:"recipient_private_key"`    // 32 bayt ham skaler; yalnızca test için
+	RecipientPrivate   []byte `json:"recipient_private_key"`     // 32 bayt ham skaler; yalnızca test için
 	RecipientPublicKey []byte `json:"recipient_public_key_x963"` // 65 bayt; komut zarfındaki reply_key
-	Plaintext          []byte `json:"plaintext"`                // DecryptedOutput JSON baytları
-	EncryptedOutput    []byte `json:"encrypted_output"`         // enc(65B) || ciphertext || tag(16B)
+	Plaintext          []byte `json:"plaintext"`                 // DecryptedOutput JSON baytları
+	EncryptedOutput    []byte `json:"encrypted_output"`          // enc(65B) || ciphertext || tag(16B)
 }
 
 func p23Plaintext(t *testing.T) []byte {
@@ -122,10 +122,10 @@ func writeP23Vector(t *testing.T) {
 	if err != nil {
 		t.Fatalf("vektör kodlanamadı: %v", err)
 	}
-	if err := os.MkdirAll(filepath.Dir(p23VectorPath), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(p23VectorPath), 0o750); err != nil {
 		t.Fatalf("testdata oluşturulamadı: %v", err)
 	}
-	if err := os.WriteFile(p23VectorPath, append(raw, '\n'), 0o644); err != nil {
+	if err := os.WriteFile(p23VectorPath, append(raw, '\n'), 0o600); err != nil {
 		t.Fatalf("vektör yazılamadı: %v", err)
 	}
 }
